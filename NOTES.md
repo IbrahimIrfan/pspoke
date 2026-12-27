@@ -24,8 +24,9 @@ day; they are written down so nobody rediscovers them. Paths refer to `port/` un
    address % 4 must equal the DS address % 4.
 6. **The DS naming screen kills real hardware** (black screen, power off; cause never found). Both games use the PSP
    firmware on-screen keyboard instead (`osk.c`, `naming_osk*.c`). The firmware OSK draws into whatever
-   `sceGuDrawBufferList` last selected, not the published buffer, and headless PPSSPP does not render firmware
-   dialogs at all, so the OSK can only be judged on hardware.
+   `sceGuDrawBufferList` last selected, not the published buffer, so the renderer keeps flipping while it is up:
+   game frame, OSK update, vblank, GE sync, flip. Sharing one buffer made the whole screen flicker. Headless PPSSPP
+   with `--graphics=software` draws its own stand-in OSK but never shows the flicker; judge that on hardware.
 7. **sceSasCore needs double-buffered output.** The mixed audio grain was written into one buffer that
    `sceAudioOutputPannedBlocking` had just been handed; the hardware was still reading it while the next grain was
    mixed into it. PPSSPP copies the buffer immediately, so the emulator never showed it; a real PSP gave static or
@@ -205,8 +206,8 @@ day; they are written down so nobody rediscovers them. Paths refer to `port/` un
   per frame generation. Mirrored texture wrap (repeat + flip) is composed in software because the GE has no
   mirrored mode.
 - Layout: the main DS screen fills the PSP's full 272 px height (363x272, nearest-neighbour); the touch screen is a
-  117x88 panel on the right, swapped into the big slot in stylus mode. The firmware OSK and the DEV fps counter draw
-  with `pspDebugScreen` onto the published buffer.
+  117x88 panel on the right, swapped into the big slot in stylus mode. The DEV fps counter draws with
+  `pspDebugScreen` onto the finished game frame, before the OSK update and the flip.
 
 - The DS box test (G3X_BoxTest) decides whether the game draws a map prop at all. The libntr PC simulator this
   port descends from ships `ClipSegment` commented out inside the box test's polygon clipper, so any bounding box
@@ -336,7 +337,7 @@ day; they are written down so nobody rediscovers them. Paths refer to `port/` un
 
 - `run_probe.py` (both apps) stages a throwaway memory stick, symlinks the ROM read-only, creates the save exclusively
   and checks hashes afterwards. A copy of a real save (`--save`) proves the hardware save loads.
-- Headless PPSSPP renders no firmware dialogs and has no audio. The audio work used a locally patched headless build
+- Headless PPSSPP draws only a stand-in OSK (§1.6) and has no audio. The audio work used a locally patched headless build
   that writes the mixed output to a WAV; compare recordings by envelope correlation and per-chunk pitch ratio.
 - Replays (`input-*.txt`, `frame buttons x y`, buttons in 8-digit hex, frames strictly increasing) get a fixed RTC so
   the RNG is deterministic. PSP bits: UP 0x10, RIGHT 0x20, DOWN 0x40, LEFT 0x80, CIRCLE(A) 0x2000, CROSS(B) 0x4000,

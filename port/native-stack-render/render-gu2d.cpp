@@ -544,7 +544,8 @@ extern "C" int PSPNativeOskIsActive(void) __attribute__((weak));
    (fallback, counted). Everything the 2D list reads from CPU memory (list2D, atlases, the
    atlas fallback page, CLUT arrays, raw[] soft engines) is written only inside Present after
    that sync, so no GE-visible memory changes while the list may still execute.
-   OSK frames and Present(true) keep the original synchronous path. */
+   Present(true) keeps the original synchronous path; OSK frames use it too, but flip
+   immediately after a vblank wait and a second GE sync. */
 static unsigned __attribute__((aligned(16))) list2D[262144];
 unsigned asFenceUs=0;
 static bool asyncOn=false;
@@ -674,11 +675,6 @@ static int Present(bool waitForVblank){
  drawUs=sceKernelGetSystemTimeLow()-t1;unsigned t2=sceKernelGetSystemTimeLow();
  lastDraw=3;
  // present both panels
- const bool oskOwnsScreen = PSPNativeOskIsActive && PSPNativeOskIsActive();
- /* The keyboard flickers because the game and the dialog share one buffer while
-    it is up. Rendering the game into the hidden buffer instead cured the flicker
-    but hid the dialog too - the firmware draws into whatever sceGuDrawBufferList
-    last selected, not into the published buffer - so keep the flicker for now. */
  sceGuDrawBufferList(GU_PSM_8888,(void*)(uintptr_t)displayOffset,512);
  sceGuOffset(2048-240,2048-136);sceGuViewport(2048,2048,480,272);sceGuScissor(0,0,480,272);sceGuDisable(GU_DEPTH_TEST);sceGuDisable(GU_CULL_FACE);sceGuDisable(GU_BLEND);sceGuDisable(GU_ALPHA_TEST);sceGuDisable(GU_STENCIL_TEST);
  sceGuClearColor(0xff101010);sceGuClear(GU_COLOR_BUFFER_BIT);sceGuEnable(GU_TEXTURE_2D);sceGuTexMode(GU_PSM_8888,0,0,0);sceGuTexFunc(GU_TFX_REPLACE,GU_TCC_RGBA);sceGuTexWrap(GU_CLAMP,GU_CLAMP);
@@ -727,12 +723,13 @@ static int Present(bool waitForVblank){
  // PSP on-screen keyboard (name entry bypass). The firmware dialog has to be
  // ticked once per displayed frame, after this frame's GE work is flushed and
  // before the buffer is handed to the display, so this is the only correct
- // place for it. While it is up we stop flipping buffers: the dialog draws
- // into whatever sceDisplaySetFrameBuf last published, and the game behind it
- // is frozen anyway, so a single buffer keeps the two in step.
- bool oskActive=oskOwnsScreen;
+ // place for it. It draws into the buffer sceGuDrawBufferList last selected,
+ // which stays hidden until that drawing is done: the game clock is not locked
+ // to the display, so wait for the vblank, then for the GE, and only then flip.
+ bool oskActive=PSPNativeOskIsActive&&PSPNativeOskIsActive();
  if(oskActive&&PSPNativeOskFrameHook)PSPNativeOskFrameHook();
- if(waitForVblank)sceDisplayWaitVblankStart();sceDisplaySetFrameBuf((void*)((u8*)sceGeEdramGetAddr()+displayOffset),512,PSP_DISPLAY_PIXEL_FORMAT_8888,PSP_DISPLAY_SETBUF_NEXTFRAME);if(!oskActive)displayOffset^=0x88000;frames++;
+ if(waitForVblank||oskActive)sceDisplayWaitVblankStart();if(oskActive)sceGuSync(0,0);
+ sceDisplaySetFrameBuf((void*)((u8*)sceGeEdramGetAddr()+displayOffset),512,PSP_DISPLAY_PIXEL_FORMAT_8888,oskActive?PSP_DISPLAY_SETBUF_IMMEDIATE:PSP_DISPLAY_SETBUF_NEXTFRAME);displayOffset^=0x88000;frames++;
  if(frames%300==0)printf("[GU2D] frames=%u ge A=%u B=%u soft A=%u B=%u\n",frames,statGe[0],statGe[1],statFallback[0],statFallback[1]);
  return 0;
 }

@@ -554,7 +554,8 @@ extern "C" int PSPNativeOskIsActive(void) __attribute__((weak));
    (fallback, counted). Everything the 2D list reads from CPU memory (list2D, atlases, the
    CLUT arrays (clutExt is snapshotted into list memory), raw[] soft engines) is written only inside Present after
    that sync, so no GE-visible memory changes while the list may still execute.
-   OSK frames and Present(true) keep the original synchronous path. */
+   Present(true) keeps the original synchronous path; OSK frames use it too, but flip
+   immediately after a vblank wait and a second GE sync. */
 static unsigned __attribute__((aligned(16))) list2D[262144];
 unsigned asFenceUs=0;
 static bool asyncOn=false;
@@ -719,11 +720,13 @@ static int Present(bool waitForVblank){
  }
  convertUs=sceKernelGetSystemTimeLow()-t2;last2DUs=sceKernelGetSystemTimeLow()-t0;lastReadbackUs=0;
  /* PSP on-screen keyboard (naming screen substitute), ported from the Platinum renderer:
-    ticked once per displayed frame after this frame's GE work is flushed; no buffer flip
-    while it is up (it draws into the buffer sceGuDrawBufferList last selected). */
+    ticked once per displayed frame after this frame's GE work is flushed. It draws into the
+    buffer sceGuDrawBufferList last selected, which stays hidden until that drawing is done:
+    the game clock is not locked to the display, so wait for the vblank, then for the GE. */
  { bool oskActive=PSPNativeOskIsActive&&PSPNativeOskIsActive();
    if(oskActive&&PSPNativeOskFrameHook)PSPNativeOskFrameHook();
-   if(waitForVblank)sceDisplayWaitVblankStart();sceDisplaySetFrameBuf((void*)((u8*)sceGeEdramGetAddr()+displayOffset),512,PSP_DISPLAY_PIXEL_FORMAT_8888,PSP_DISPLAY_SETBUF_NEXTFRAME);if(!oskActive)displayOffset^=0x88000;frames++; }
+   if(waitForVblank||oskActive)sceDisplayWaitVblankStart();if(oskActive)sceGuSync(0,0);
+   sceDisplaySetFrameBuf((void*)((u8*)sceGeEdramGetAddr()+displayOffset),512,PSP_DISPLAY_PIXEL_FORMAT_8888,oskActive?PSP_DISPLAY_SETBUF_IMMEDIATE:PSP_DISPLAY_SETBUF_NEXTFRAME);displayOffset^=0x88000;frames++; }
  if(frames%300==0)printf("[GU2D] frames=%u ge A=%u B=%u soft A=%u B=%u\n",frames,statGe[0],statGe[1],statFallback[0],statFallback[1]);
  return 0;
 }
