@@ -86,6 +86,7 @@ for trying a build on a PSP.
 | `frontier-factory`, `frontier-tower`, `frontier-hall`, `frontier-castle`, `frontier-arcade` | Start a challenge in each Battle Frontier facility and win the first battle (Factory rentals; the others use `GIVE_PARTY` for three strong level-100 Pokémon, capped to 50). The Frontier was untranslated; the Factory and Hall then crashed in the decomp C's battle setup. |
 | `feature-mail` | Give Grass Mail from the Bag, write it (Easy Chat), then read it from the party (overlay 56). |
 | `feature-mailbox` | Send the mail to the PC and read it from PC > Mailbox (overlay 103). |
+| `mailbox-letter` | The bedroom PC in New Bark Town with the friend's letter every new game starts with: open the Mailbox, read the letter, leave. Runs in PPSSPP's interpreter, the only mode that reports unaligned reads: the search for a missing animation block read an unaligned block header, which froze a real PSP. |
 | `feature-ball-capsule` | PC > Ball Capsule with seals (overlay 57, whose static initializer the native overlay loader now runs). |
 | `feature-photo-album` | Cameron takes a photo at Olivine Lighthouse 5F (needs the replay date, a Saturday); view it in PC > Photo Album (overlay 109). |
 | `feature-hall-of-fame` | PC > Hall of Fame with a recorded entry (GIVE_HOF) (overlay 64). |

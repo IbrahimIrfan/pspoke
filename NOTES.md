@@ -17,7 +17,7 @@ day; they are written down so nobody rediscovers them. Paths refer to `port/` un
 3. **Hardware is 10-15% slower than PPSSPP.** Platinum: locked 30 fps in PPSSPP, 26-27 on a PSP-3001 in the heaviest
    city. Budget decisions must use the hardware number; emulator timings only compare builds against each other.
 4. **Unaligned access and bad addresses:** PPSSPP's JIT tolerates them silently, hardware faults. Run headless
-   PPSSPP with `-i` (interpreter): it logs `Read Word: SIGSEGV at <addr> ... PC <pc> RA <ra>` with a MIPS call
+   PPSSPP with `--cpu=interpreter`: it logs `Read Word: SIGSEGV at <addr> ... PC <pc> RA <ra>` with a MIPS call
    stack. Resolve PC against `psp-nm -n <elf>` with load base 0x08804000.
 5. **Extracted data blocks must be word-aligned.** Generated `.section` blocks without `.balign 4` get placed at odd
    addresses and the first 32-bit read faults on hardware (SoulSilver: 20 objects in 11 files). Check: symbol
@@ -181,13 +181,14 @@ day; they are written down so nobody rediscovers them. Paths refer to `port/` un
     Explosion): the battle froze on "...fainted!". Guarded like the Platinum fork's `SDK_PORT` fix. A freeze with no
     trap line: suspect a division whose divisor can reach 0 in an edge case, and find it by logging the
     battle-controller command (`BattleContext_Main`) and battle-script command (`RunBattleScript`) as they change.
-25. **SDK changes live in `patches/libntr/local-edits.patch`** (applied when the tree is staged). The libntr fork's
+25. **SDK changes live in `patches/libntr/` and `patches/libntrsystem/`** (applied at staging). The libntr fork's
     `GX_BeginLoadBGExtPltt` used an LCDC offset of 0 for bank G under `SDK_PORT`, but this port keeps the DS LCDC
     layout (16 KB bank G, then bank H): BG extended-palette slots 2-3 were written into bank H. Screens that use
     extended palettes on bank G rendered black (the Battle Frontier rooms, extended affine BGs in mode 5) and the
     sub screen's BG VRAM in bank H was overwritten. A black layer with sprites still visible: dump DISPCNT/BGxCNT
     and the VRAM bank registers (`PSPNative_GfxRegisters` + 0x000/0x008/0x240) from frame.c and check where the
-    data actually went.
+    data actually went. libntrsystem's `NNS_G2dFindBinaryBlock` read block headers at unaligned addresses, which froze
+    the PSP when SoulSilver's Mailbox opened.
 
 ## 4. Rendering
 
